@@ -1,52 +1,171 @@
 # Error Handler Plugin
 
-Error Handling Plugin is a framework that facilitates the handling of errors produced by any MuleSoft application. This includes both technical and business errors. 
+> A production-grade, reusable MuleSoft 4.x plugin that centralizes error handling across an integration estate — decoupling detection from processing and eliminating boilerplate across every application.
 
-The objective of the Error Handling Plugin is to centralize the error handling mechanism and to provide operation units facility to identify and configure the error handling rule. The current framework incorporates replaying, email notification and support ticket creation features.
+---
 
-# Working Principle
+## Executive Summary
 
-Whenever an error occurs, the application captures the error and invokes a handler flow from the error handler plugin. 
+Enterprise MuleSoft programs routinely duplicate error-handling logic across dozens of APIs and integrations. The **Error Handler Plugin** solves this by providing a single, importable mule-plugin that any application can delegate errors to. Once deployed to Anypoint Exchange, a developer adds two lines of configuration and a flow reference — and gains email notification, error replay routing, and issue ticketing stubs out of the box.
 
-Based on a set of configurable information passed by the application and the choice of a messaging service selected by the developer (currently supports RabbitMQ and Apache Kafka), the error is first sent to error-orchestrator and then further processed to designated error handling mechanisms.
+**Business value:**
+- Reduces per-application error handling effort from days to minutes.
+- Standardizes operational visibility across all integration errors.
+- Makes error handling behavior configurable by operations, not developers.
+- Supports both RabbitMQ (AMQP) and Apache Kafka messaging backends.
 
-* The application's exception handling should **Collect** the original error context and send it to a queue for errors (queue_errors).
-* The error orchestrator **Listens** for messages from queue_errors and then, based on the options configured in payload by the developer, send the error message to queue_errors_replay, queue_errors_email, and/or queue_errors_issue_ticket.
-* Each queue have a service built to **Listen** for messages from the corresponding queue and perform an action that is intended to be performed.
+---
 
-## How to Publish the Plugin?
+## Architecture Overview
 
-Configure the connector dependency as follows:
+See [`docs/architecture.md`](docs/architecture.md) for the full flow diagram, queue topology, payload contract, and security model.
 
-_ORG_ID_ must be replaced with your respective Organization ID
+**In brief:** the application captures an error, sets a structured `vars.error` variable, and calls the plugin entry flow. The plugin normalizes and publishes the error to a messaging queue. An orchestration consumer fans out to email, replay, and ticketing sub-flows based on the payload flags.
 
+---
+
+## Quickstart Guide
+
+### Prerequisites
+
+- Anypoint Studio 7.x or Mule Maven Plugin 3.x
+- Access to Anypoint Exchange in your organization
+- A running RabbitMQ or Apache Kafka instance
+- An SMTP server for email notifications
+
+### Step 1 — Add the dependency to your application `pom.xml`
+
+Replace `YOUR_ORG_ID` with your Anypoint Organization UUID:
+
+```xml
+<dependency>
+    <groupId>YOUR_ORG_ID</groupId>
+    <artifactId>error-handler-plugin</artifactId>
+    <version>1.0.0</version>
+    <classifier>mule-plugin</classifier>
+</dependency>
 ```
-<groupId>ORG_ID</groupId>
-<artifactId>error-handler-plugin</artifactId>
-<version>1.0.0</version>
-<classifier>mule-plugin</classifier>
+
+### Step 2 — Import the plugin flow
+
+Add an `<import>` element in your application's global configuration file. Choose the variant that matches your messaging infrastructure:
+
+```xml
+<!-- RabbitMQ variant -->
+<import doc:name="Import" file="error-handler-rabbitMQ.xml" />
+
+<!-- OR Apache Kafka variant -->
+<import doc:name="Import" file="error-handler-kafka.xml" />
 ```
 
-Ensure that the distributionManagement property in pom.xml is configured with the exchange repository pointing to your organization
-```
-<distributionManagement>
-    <!-- Target Anypoint Organization Repository -->
-    <repository>
-        <id>Exchange2</id>
-        <name>Exchange2 Repository</name>
-        <url>https://maven.anypoint.mulesoft.com/api/v1/organizations/${project.groupId}/maven</url>
-        <layout>default</layout>
-    </repository>
-</distributionManagement>
+### Step 3 — Configure connection properties
+
+Copy [`templates/config.properties.template`](templates/config.properties.template) to `src/main/resources/config-dev.properties` and populate the values. Secure properties (`rabbitMQ.pwd`, `email.pwd`) must be encrypted using the Anypoint Secure Properties Tool before committing to your deployment pipeline.
+
+```properties
+# Kafka
+kafka.bootstrap.server=kafka.internal.example.com:9092
+
+# RabbitMQ
+rabbitMQ.host=rabbitmq.internal.example.com
+rabbitMQ.port=5672
+rabbitMQ.vHost=my-vhost
+rabbitMQ.uname=my-user
+rabbitMQ.pwd=<encrypted>
+
+# Email
+email.host=smtp.office365.com
+email.port=587
+email.user=alerts@example.com
+email.pwd=<encrypted>
 ```
 
-Once the above-mentioned configurations are enabled in your pom.xml, execution of maven deploy goal _**'mvn deploy'**_ 
-should be able to publish the connector asset to your organization.
+### Step 4 — Handle errors in your application flows
 
-**IMPORTANT:** You have to manually delete the previous asset from your exchange within 7 days of deployment since you can't deploy the same version to Exchange, or increase the version in the pom.xml to publish a newer version of the asset.
+In any error handler (`on-error-propagate`, `on-error-continue`), set `vars.error` and call the plugin flow:
 
-To test the plugin in your local enviornment, comment the below section in pom.xml. This is added to avoid packaging the properties file as part of the error handler plugin.
+```xml
+<on-error-propagate>
+    <ee:transform>
+        <ee:variables>
+            <ee:set-variable variableName="error"><![CDATA[
+%dw 2.0
+output application/java
+---
+{
+    errorObj         : error,
+    customErrorMsg   : null,
+    errorReplay      : false,
+    errorEmail       : {
+        sub  : null,
+        to   : "ops-team@example.com",
+        cc   : null,
+        body : null
+    },
+    errorIssueTicket : false,
+    appDetails       : {
+        appName  : app.name,
+        flowName : flow.name,
+        env      : vars.env default "DEV"
+    }
+}
+            ]]></ee:set-variable>
+        </ee:variables>
+    </ee:transform>
+
+    <!-- For RabbitMQ -->
+    <flow-ref name="handleError-rabbitMQ" />
+
+    <!-- OR for Kafka -->
+    <flow-ref name="handleError-apacheKafka" />
+</on-error-propagate>
 ```
+
+### `vars.error` field reference
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `errorObj` | Error | Yes | The MuleSoft `error` object from the error handler scope |
+| `customErrorMsg` | String | No | Override the default error description in notifications |
+| `errorReplay` | Boolean | No | `true` routes to replay queue (stub in v1.0.0) |
+| `errorEmail` | Object | No | `null` suppresses email; set `to` to enable |
+| `errorEmail.sub` | String | No | Email subject (defaults to `[env]: [appName] - Exception Occurred`) |
+| `errorEmail.to` | String | Yes* | Recipient address (*required if `errorEmail` is set) |
+| `errorEmail.cc` | String | No | CC address (defaults to `to`) |
+| `errorEmail.body` | String | No | Email body text (defaults to "Please contact Support Team") |
+| `errorIssueTicket` | Boolean | No | `true` routes to ticket queue (stub in v1.0.0) |
+| `appDetails.appName` | String | Yes | Use `app.name` |
+| `appDetails.flowName` | String | Yes | Use `flow.name` |
+| `appDetails.env` | String | Yes | Deployment environment label: `DEV`, `SIT`, `UAT`, `PROD` |
+
+---
+
+## Publishing to Anypoint Exchange
+
+Use the provided deploy script (requires `ANYPOINT_ORG_ID`, `ANYPOINT_USERNAME`, `ANYPOINT_PASSWORD` env vars):
+
+```bash
+ANYPOINT_ORG_ID=<uuid> \
+ANYPOINT_USERNAME=<user> \
+ANYPOINT_PASSWORD=<pass> \
+./scripts/deploy.sh
+```
+
+Or run Maven directly:
+
+```bash
+mvn deploy -Danypoint.org.id=<uuid> -Danypoint.username=<u> -Danypoint.password=<p>
+```
+
+> **Note:** Anypoint Exchange does not allow re-deploying the same version. Either increment the version in `pom.xml` or delete the previous asset from Exchange within 7 days before re-deploying.
+
+### Local testing
+
+To test locally without publishing to Exchange, comment out the `<resources>` exclusion block in `pom.xml` so that your local `config-dev.properties` is packaged:
+
+```xml
+<!-- Comment this block for local testing only — do NOT remove it -->
+<!--
 <resources>
     <resource>
         <directory>src/main/resources</directory>
@@ -56,117 +175,54 @@ To test the plugin in your local enviornment, comment the below section in pom.x
         <filtering>false</filtering>
     </resource>
 </resources>
+-->
 ```
 
-Create **config.properties** under _/src/main/resources_ and set the necessary keys to configure RabbitMQ and Apache Kafka. <br>
-
-Refer the below section for the keys to be configured in properties.
-
-## How To Configure the Plugin
-
-Configure the Connector dependency as below in your application pom.xml:
-
-_ORG_ID_ must be replaced with your respective Organization ID
-```
-<groupId>ORG_ID</groupId>
-<artifactId>error-handler-plugin</artifactId>
-<version>1.0.0</version>
-<classifier>mule-plugin</classifier>
-```
 ---
-Below properties have to configured in the application, depending on which messaging service is used in the customer's infrastructure
-```
-# Kafka Configuration
-kafka.bootstrap.server=xx.xx.xx.xx:9092
 
-# Rabbit MQ Configuration
-rabbitMQ.host=xx.yy.cloudamqp.com
-rabbitMQ.port=5672
-rabbitMQ.vHost=virtualhost
-rabbitMQ.uname=virtualhost
-rabbitMQ.pwd=password
+## Consulting Delivery Playbook
 
-# Email Configuration
-email.host=smtp.gmail.com
-email.port=587
-email.user=xx.abc@gmail.com
-email.pwd=password
-```
-**Note**: **rabbitMQ.pwd** and **email.pwd** will have to be created as Secure Properties. Hence, configuring the same as non-secure properties would fail deployment.
+### Engagement checklist
 
-To **Import** the flows from error-handler-plugin:
+1. **Assess messaging infrastructure** — confirm whether the client uses RabbitMQ, Kafka, or both. Import only the relevant flow variant.
+2. **Collect SMTP credentials** — obtain and encrypt `email.pwd` using the client's Anypoint Secure Key before any deployment.
+3. **Define queue topology** — create the four required queues/topics (`queue_errors`, `queue_errors_email`, `queue_errors_replay`, `queue_errors_issue_ticket`) in the client's broker before deploying the plugin.
+4. **Configure environment labels** — agree on environment naming convention (`DEV`, `SIT`, `UAT`, `PROD`) and ensure `vars.env` is set consistently across all client applications.
+5. **Deploy to Exchange** — use `scripts/deploy.sh` with client-specific `ANYPOINT_ORG_ID`. The plugin becomes available to all applications in that organization.
+6. **Onboard client applications** — add the dependency and `<import>` to each application. Standard error handling wrapper takes ~30 minutes per application.
+7. **Customize email template** — replace the banner placeholder in `emailTemplate.html` with the client's branding asset.
+8. **Handover** — document the Secure Key used for property encryption in the client's secrets vault. Do not leave it in any file.
 
-Follow the standard procedure to Create a 'Import' configuration from global elements and define the XML that is to be imported.
-* For RabbitMQ - error-handler-rabbitMQ.xml
-* For Apache Kafka - error-handler-kafka.xml
+### Versioning strategy
 
-**Example**
-```
-<import doc:name="Import" doc:id="52f0ab58-151d-4b13-b739-b57ca741ccb4" file="error-handler-rabbitMQ.xml" />
-<import doc:name="Import" doc:id="1ff58d3f-325c-43dc-8aea-da1b7ecc3be4" file="error-handler-kafka.xml" />
-```
-Under Error Handling at Processor level / Flow level / Application level, a standard payload has to be created and set in variable : '**error**' before invoking the flows to push the message to queue_errors.
+- Increment **patch** (`1.0.x`) for bug fixes that do not change the `vars.error` contract.
+- Increment **minor** (`1.x.0`) for additive features (new routing options, new consumer implementations).
+- Increment **major** (`x.0.0`) for breaking changes to the `vars.error` payload schema.
 
-The error handler plugin will access the _#[vars.error]_ object to further process it
-```
-%dw 2.0
-output application/java
 ---
-{
-	errorObj : error,   
-	customErrorMsg : null, 
-	errorReplay :  false, 
-	errorEmail : {
-		sub : null,
-		to : "xx.abc@gmail.com",
-		cc : null,
-		body: null
-	},
-	errorIssueTicket : false,
-	appDetails: {
-		appName : app.name,
-		flowName : flow.name,
-		env : vars.env default "DEV"
-	}
-}
-   
-```
 
-_errorObj_ - Mandatory, and should not be changed <br>
-_customErrorMsg_ - Optional, if you want customized error message to be logged <br>
-_errorReplay_ - Optional, and defaulted to false. Upcoming Feature <br> 
-_errorEmail_ - Optional, first create an object with details required to send an email. <br>
-* sub - Subject of email (Optional: Defaulted to [env] : [appname] - Exception Occurred) <br>
-* to - Recipient List (Mandatory) <br>
-* cc - Carbon Copy Recipients (Optional: Defaulted to 'to' list) <br>
-* body - Message body of Email (Optional: Defaulted to 'Please contact Support Team for further details') <br>
+## Release Notes
 
-_errorIssueTicket_ - Optional, defaulted to false (upcoming feature) <br>
-_appDetails_ - (Mandatory)
-* appName - Application Name
-* flowName - Flow Name
-* env - Environment
+### v1.0.0 (Initial Release)
 
-Once the payload is created, use a flow Reference to invoke:
-* For RabbitMQ - handleError-rabbitMQ
-* For Apache Kafka - handleError-apacheKafka 
+**Implemented:**
+- Normalized error capture and queue publishing (RabbitMQ and Kafka)
+- Orchestration fan-out via Scatter-Gather (replay, email, ticket routing)
+- HTML email notification with configurable recipients, subject, and body
+- Environment-tagged error payloads for operational triage
 
-## 1.0.0 version - Release notes
+**Upcoming (v1.1.0):**
+- Asynchronous error replay — resubmit failed messages to the originating application
+- Issue ticket creation — auto-create tickets in Jira / ServiceNow via configurable connector
 
-**Features:**
-* Reduces development effort and hours, which ultimately saves money.
-* Separates error handling logic from the application, making maintenance simpler.
-* Enhances the agility of the team to bring new products and features as the team does not need to consider error handling.
-* Gives better visibility as to why an error occurred.
-* Has the ability to send an email with the error details.
-* It’s very easy to install, easy to manage and easy to customize.
+---
 
-**Upcoming Features:**
-* Enables replay of an asynchronous process (ETL, batch etc) by itself. It can be used to resolve intermittent network errors.
-* Has the ability to create an issue ticket by itself and assign it to a group.
+## IP Disclaimer
+
+This plugin is proprietary consulting intellectual property. It is provided to clients under the terms of the applicable statement of work or license agreement. It is not officially supported by MuleSoft or Salesforce. All customization, maintenance, and support is the responsibility of the implementing party. Redistribution or resale without written authorization is prohibited.
+
+---
 
 ## Author
-* Liem Nguyen
 
-## Support disclaimer
-It won't be officially supported by MuleSoft as it is considered a custom connector. 
+Liem Nguyen — [Mulejoy](https://github.com/Mulejoy)

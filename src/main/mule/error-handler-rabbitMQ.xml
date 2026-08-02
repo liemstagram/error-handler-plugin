@@ -44,7 +44,7 @@ output application/java
 	errorReplay :  false,
 	errorEmail : {
 		sub : null,
-		to : "89.rakesh@gmail.com",
+		to : "recipient@example.com",
 		cc : null,
 		body: null
 	},

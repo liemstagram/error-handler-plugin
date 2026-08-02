@@ -1,0 +1,48 @@
+# =============================================================================
+# Error Handler Plugin — Configuration Template
+# =============================================================================
+# Copy this file to src/main/resources/config-<env>.properties and populate
+# values for your target environment. NEVER commit populated property files.
+#
+# Secure properties (marked with SECURE) must be stored as encrypted values
+# using Anypoint Secure Properties Tool and referenced as ${secure::key}.
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Messaging Backend — choose ONE block depending on your infrastructure
+# -----------------------------------------------------------------------------
+
+# --- Apache Kafka ---
+kafka.bootstrap.server=<host>:<port>
+# Example: kafka.bootstrap.server=kafka.internal.example.com:9092
+
+# --- RabbitMQ (AMQP) ---
+rabbitMQ.host=<amqp-host>
+rabbitMQ.port=5672
+rabbitMQ.vHost=<virtual-host>
+rabbitMQ.uname=<username>
+rabbitMQ.pwd=<SECURE: encrypted-password>
+# rabbitMQ.pwd must be a Secure Property value. See Anypoint Secure Properties Tool.
+
+# -----------------------------------------------------------------------------
+# Email (SMTP)
+# -----------------------------------------------------------------------------
+email.host=<smtp-host>
+# Example: email.host=smtp.office365.com
+email.port=587
+email.user=<smtp-username>
+email.pwd=<SECURE: encrypted-password>
+# email.pwd must be a Secure Property value.
+
+# -----------------------------------------------------------------------------
+# Optional — Email Banner
+# -----------------------------------------------------------------------------
+# URL of the organization banner image embedded in error notification emails.
+# Use a self-hosted, publicly accessible URL or omit to disable the banner.
+email.banner.url=https://your-org.example.com/assets/email-banner.jpg
+
+# -----------------------------------------------------------------------------
+# Environment tag (appended to email subjects and error payloads)
+# -----------------------------------------------------------------------------
+# env=DEV | SIT | UAT | PROD
+env=DEV

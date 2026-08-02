@@ -2,7 +2,8 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
 	<modelVersion>4.0.0</modelVersion>
 
-	<groupId>13df8bd1-1b05-4b67-b5ca-b59d64023204</groupId>
+	<!-- Set ANYPOINT_ORG_ID env var or pass -Danypoint.org.id=<uuid> at build time -->
+	<groupId>${anypoint.org.id}</groupId>
 	<artifactId>error-handler-plugin</artifactId>
 	<version>1.0.0</version>
 	<packaging>mule-application</packaging>
@@ -15,6 +16,9 @@
 
 		<app.runtime>4.3.0-20220420</app.runtime>
 		<mule.maven.plugin.version>3.3.5</mule.maven.plugin.version>
+
+		<!-- Override via -Danypoint.org.id=<uuid> or CI env var -->
+		<anypoint.org.id>${env.ANYPOINT_ORG_ID}</anypoint.org.id>
 	</properties>
 
 	<build>

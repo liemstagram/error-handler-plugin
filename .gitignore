@@ -1,50 +1,73 @@
-# ------------------------------------------------------------------------------ #
-# Java defaults (https://github.com/github/gitignore/blob/master/Java.gitignore) #
-# ------------------------------------------------------------------------------ #
+# ----------------------------------------------------------------- #
+# Java                                                              #
+# ----------------------------------------------------------------- #
 *.class
-
-# Package Files #
 *.jar
 *.war
 *.ear
 
-# ------------------------------------------------------------------------------------------- #
-# Eclipse-specific (https://github.com/github/gitignore/blob/master/Global/Eclipse.gitignore) #
-# ------------------------------------------------------------------------------------------- #
-*.pydevproject
-.metadata
-bin/**
-tmp/**
-tmp/**/*
+# ----------------------------------------------------------------- #
+# Maven build output                                                #
+# ----------------------------------------------------------------- #
+target/
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+release.properties
+
+# ----------------------------------------------------------------- #
+# MuleSoft / Anypoint Studio                                        #
+# ----------------------------------------------------------------- #
+.mule/
+.classpath
+.project
+.settings/
+.metadata/
+.loadpath
+.externalToolBuilders/
+.buildpath
+.cproject
+*.launch
+*.wev
+exchange-docs/
+velocity.log
+
+# ----------------------------------------------------------------- #
+# Properties files (contain credentials — never commit)            #
+# ----------------------------------------------------------------- #
+src/main/resources/*.properties
+src/main/resources/config*.properties
+config.properties
+config-*.properties
+
+# ----------------------------------------------------------------- #
+# IDE — IntelliJ IDEA                                               #
+# ----------------------------------------------------------------- #
+.idea/
+*.iml
+*.ipr
+*.iws
+out/
+
+# ----------------------------------------------------------------- #
+# IDE — VS Code                                                     #
+# ----------------------------------------------------------------- #
+.vscode/
+*.code-workspace
+
+# ----------------------------------------------------------------- #
+# OS artifacts                                                      #
+# ----------------------------------------------------------------- #
+.DS_Store
+Thumbs.db
 *.tmp
 *.bak
 *.swp
 *~.nib
+tmp/
 local.properties
-.settings/
-.loadpath
-.project
-.classpath
-src/main/resources/*.properties
 
-# External tool builders
-.externalToolBuilders/
-
-# Locally stored "Eclipse launch configurations"
-*.launch
-
-# CDT-specific
-.cproject
-
-# PDT-specific
-.buildpath
-
-# --------------- #
-# Studio-specific #
-# --------------- #
-target/
-.mule/**
-.mule/**/*
-.DS_Store
-velocity.log
-*.wev
+# ----------------------------------------------------------------- #
+# Misc scratch                                                      #
+# ----------------------------------------------------------------- #
+*.pydevproject
