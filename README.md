@@ -225,4 +225,4 @@ This plugin is proprietary consulting intellectual property. It is provided to c
 
 ## Author
 
-Liem Nguyen — [Mulejoy](https://github.com/Mulejoy)
+Liem Nguyen — [liemstagram](https://github.com/liemstagram)
